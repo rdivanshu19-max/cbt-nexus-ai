@@ -62,6 +62,26 @@ describe("test-pdfs storage hardening", () => {
   });
 });
 
+describe("profile and question-image access boundaries", () => {
+  const migration = read("drizzle/migrations/0006_scope_profiles_and_question_image_access.sql");
+
+  it("limits profile reads to the owner or an admin", () => {
+    expect(migration).toContain('ON public.profiles FOR SELECT TO authenticated');
+    expect(migration).toContain('auth.uid() = user_id');
+    expect(migration).toContain("public.has_role(auth.uid(), 'admin'::public.app_role)");
+    expect(migration).toContain('DROP POLICY IF EXISTS "Profiles viewable by everyone"');
+  });
+
+  it("limits student question-image writes to their own voice-note folder", () => {
+    expect(migration).toContain("bucket_id = 'question-images'");
+    expect(migration).toContain("(storage.foldername(name))[1] = 'voice'");
+    expect(migration).toContain('(storage.foldername(name))[2] = auth.uid()::text');
+    expect(migration).toContain('CREATE POLICY "Owners and admins upload question images"');
+    expect(migration).toContain('CREATE POLICY "Owners and admins update question images"');
+    expect(migration).toContain('CREATE POLICY "Owners and admins delete question images"');
+  });
+});
+
 describe("deployment security headers", () => {
   it("declares baseline headers for Netlify", () => {
     const headers = read("public/_headers");
